@@ -1,0 +1,239 @@
+"""
+Agenda Personal - Tkinter GUI
+Archivo: agenda_tkinter.py
+Descripción: Aplicación de agenda personal que permite agregar, ver y eliminar eventos.
+
+Requisitos cubiertos:
+ - Interfaz con Treeview (fecha, hora, descripción)
+ - Entradas para fecha, hora y descripción
+ - Botones: Agregar Evento, Eliminar Evento Seleccionado, Salir
+ - DatePicker: usa tkcalendar si está instalado; si no, incluye un selector de fecha propio
+ - Uso de Frames para organizar la UI
+ - Confirmación antes de eliminar un evento
+ - Código comentado para documentación
+
+Autor: [James Chimbo]
+Fecha: 21/09/2025
+"""
+
+import tkinter as tk
+from tkinter import ttk, messagebox
+from datetime import datetime, date
+import calendar
+
+# Intento de detectar tkcalendar (mejor DateEntry si está disponible)
+try:
+    from tkcalendar import DateEntry
+    TKCALENDAR_AVAILABLE = True
+except Exception:
+    TKCALENDAR_AVAILABLE = False
+
+
+class SimpleDatePicker(tk.Toplevel):
+    """
+    Selector de fecha básico (si no está instalado tkcalendar).
+    Muestra el mes actual y permite seleccionar un día.
+    Devuelve la fecha seleccionada en formato YYYY-MM-DD mediante callback.
+    """
+    def __init__(self, master, initial_date=None, callback=None):
+        super().__init__(master)
+        self.title("Seleccionar fecha")
+        self.resizable(False, False)
+        self.callback = callback
+
+        if initial_date is None:
+            self.current = date.today()
+        else:
+            self.current = initial_date
+
+        self.year = self.current.year
+        self.month = self.current.month
+
+        self.build_ui()
+        self.grab_set()
+
+    def build_ui(self):
+        header = ttk.Frame(self)
+        header.pack(padx=8, pady=6, anchor="center")
+
+        prev_btn = ttk.Button(header, text="<", width=3, command=self.prev_month)
+        prev_btn.grid(row=0, column=0)
+        self.month_lbl = ttk.Label(header, text="", width=18, anchor="center")
+        self.month_lbl.grid(row=0, column=1, padx=6)
+        next_btn = ttk.Button(header, text=">", width=3, command=self.next_month)
+        next_btn.grid(row=0, column=2)
+
+        self.calendar_frame = ttk.Frame(self)
+        self.calendar_frame.pack(padx=8, pady=6)
+
+        self.draw_calendar()
+
+    def draw_calendar(self):
+        for w in self.calendar_frame.winfo_children():
+            w.destroy()
+
+        self.month_lbl.config(text=f"{calendar.month_name[self.month]} {self.year}")
+
+        # Días de la semana
+        days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+        for i, d in enumerate(days):
+            ttk.Label(self.calendar_frame, text=d, width=4, anchor='center').grid(row=0, column=i)
+
+        month_cal = calendar.monthcalendar(self.year, self.month)
+        for r, week in enumerate(month_cal, start=1):
+            for c, daynum in enumerate(week):
+                if daynum == 0:
+                    ttk.Label(self.calendar_frame, text='', width=4).grid(row=r, column=c)
+                else:
+                    b = ttk.Button(self.calendar_frame, text=str(daynum), width=4,
+                                   command=lambda d=daynum: self.select_day(d))
+                    b.grid(row=r, column=c, padx=1, pady=1)
+
+    def prev_month(self):
+        if self.month == 1:
+            self.month = 12
+            self.year -= 1
+        else:
+            self.month -= 1
+        self.draw_calendar()
+
+    def next_month(self):
+        if self.month == 12:
+            self.month = 1
+            self.year += 1
+        else:
+            self.month += 1
+        self.draw_calendar()
+
+    def select_day(self, day):
+        selected = date(self.year, self.month, day)
+        if self.callback:
+            self.callback(selected.strftime('%Y-%m-%d'))
+        self.destroy()
+
+
+class AgendaApp(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Agenda Personal")
+        self.geometry("700x450")
+
+        # Contenedores
+        self.frame_list = ttk.Frame(self, padding=8)
+        self.frame_list.pack(fill='both', expand=True)
+
+        self.frame_inputs = ttk.Frame(self, padding=8)
+        self.frame_inputs.pack(fill='x')
+
+        self.frame_actions = ttk.Frame(self, padding=8)
+        self.frame_actions.pack(fill='x')
+
+        self.create_widgets()
+
+    def create_widgets(self):
+        # Treeview de eventos
+        columns = ("fecha", "hora", "descripcion")
+        self.tree = ttk.Treeview(self.frame_list, columns=columns, show='headings', height=10)
+        self.tree.heading('fecha', text='Fecha')
+        self.tree.heading('hora', text='Hora')
+        self.tree.heading('descripcion', text='Descripción')
+        self.tree.column('fecha', width=100, anchor='center')
+        self.tree.column('hora', width=70, anchor='center')
+        self.tree.column('descripcion', width=450, anchor='w')
+        self.tree.pack(side='left', fill='both', expand=True)
+
+        sb = ttk.Scrollbar(self.frame_list, orient='vertical', command=self.tree.yview)
+        self.tree.configure(yscroll=sb.set)
+        sb.pack(side='right', fill='y')
+
+        # Entradas
+        lbl_fecha = ttk.Label(self.frame_inputs, text='Fecha (YYYY-MM-DD):')
+        lbl_fecha.grid(row=0, column=0, padx=4, pady=4, sticky='e')
+
+        if TKCALENDAR_AVAILABLE:
+            self.fecha_var = tk.StringVar()
+            self.date_entry = DateEntry(self.frame_inputs, textvariable=self.fecha_var, date_pattern='yyyy-mm-dd')
+            self.date_entry.grid(row=0, column=1, padx=4, pady=4, sticky='w')
+        else:
+            self.fecha_var = tk.StringVar()
+            self.entry_fecha = ttk.Entry(self.frame_inputs, textvariable=self.fecha_var)
+            self.entry_fecha.grid(row=0, column=1, padx=4, pady=4, sticky='w')
+            btn_dp = ttk.Button(self.frame_inputs, text='Seleccionar Fecha', command=self.open_simple_datepicker)
+            btn_dp.grid(row=0, column=2, padx=6, pady=4)
+
+        lbl_hora = ttk.Label(self.frame_inputs, text='Hora (HH:MM):')
+        lbl_hora.grid(row=1, column=0, padx=4, pady=4, sticky='e')
+        self.hora_var = tk.StringVar()
+        self.entry_hora = ttk.Entry(self.frame_inputs, textvariable=self.hora_var)
+        self.entry_hora.grid(row=1, column=1, padx=4, pady=4, sticky='w')
+
+        lbl_desc = ttk.Label(self.frame_inputs, text='Descripción:')
+        lbl_desc.grid(row=2, column=0, padx=4, pady=4, sticky='ne')
+        self.desc_text = tk.Text(self.frame_inputs, width=60, height=4)
+        self.desc_text.grid(row=2, column=1, columnspan=2, padx=4, pady=4, sticky='w')
+
+        # Botones
+        btn_add = ttk.Button(self.frame_actions, text='Agregar Evento', command=self.add_event)
+        btn_add.pack(side='left', padx=6)
+
+        btn_delete = ttk.Button(self.frame_actions, text='Eliminar Evento Seleccionado', command=self.delete_selected)
+        btn_delete.pack(side='left', padx=6)
+
+        btn_exit = ttk.Button(self.frame_actions, text='Salir', command=self.quit)
+        btn_exit.pack(side='right', padx=6)
+
+        help_lbl = ttk.Label(self.frame_actions, text='Consejo: use formato YYYY-MM-DD para fecha y HH:MM para hora.')
+        help_lbl.pack(side='left', padx=12)
+
+    def open_simple_datepicker(self):
+        def callback(selected):
+            self.fecha_var.set(selected)
+        SimpleDatePicker(self, callback=callback)
+
+    def validate_datetime(self, fecha_str, hora_str):
+        try:
+            datetime.strptime(fecha_str, '%Y-%m-%d')
+        except Exception:
+            return False, 'Formato de fecha inválido. Use YYYY-MM-DD.'
+        try:
+            datetime.strptime(hora_str, '%H:%M')
+        except Exception:
+            return False, 'Formato de hora inválido. Use HH:MM (24h).'
+        return True, ''
+
+    def add_event(self):
+        fecha = self.fecha_var.get().strip()
+        hora = self.hora_var.get().strip()
+        descripcion = self.desc_text.get('1.0', 'end').strip()
+
+        ok, msg = self.validate_datetime(fecha, hora)
+        if not ok:
+            messagebox.showerror('Error', msg)
+            return
+
+        if descripcion == '':
+            messagebox.showwarning('Atención', 'La descripción está vacía. ¿Desea continuar?')
+
+        self.tree.insert('', 'end', values=(fecha, hora, descripcion))
+
+        if not TKCALENDAR_AVAILABLE:
+            self.fecha_var.set('')
+        self.hora_var.set('')
+        self.desc_text.delete('1.0', 'end')
+
+    def delete_selected(self):
+        selected = self.tree.selection()
+        if not selected:
+            messagebox.showinfo('Información', 'No ha seleccionado ningún evento.')
+            return
+
+        if not messagebox.askyesno('Confirmar eliminación', '¿Está seguro que desea eliminar el(los) evento(s) seleccionado(s)?'):
+            return
+
+        for item in selected:
+            self.tree.delete(item)
+
+
+if __name__ == '__main__':
+    app = AgendaApp()
+    app.mainloop()
